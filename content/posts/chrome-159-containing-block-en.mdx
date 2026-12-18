@@ -1,0 +1,95 @@
+---
+title: 'Chrome 159: The Consistent Yet Inconsistent InlineContainingBlockSkipOpaque Behavior'
+date: '2026-12-18'
+slug: 'chrome-159-containing-block'
+summary: 'Chrome 159 changed how inline containing blocks are calculated, aligning the width with Firefox and Safari while collapsing the height to 0—breaking centered or percentage-sized absolute elements. Here are the trigger conditions, browser differences, and fixes.'
+type: Post
+language: en
+---
+
+Last week Chrome auto-updated to 159 and broke a small vibe-coded project I was working on: a message that was supposed to be centered at the top suddenly jumped to the top-left corner.
+
+Digging into it, I found that Blink's change actually moved its algorithm closer to Firefox and Safari—but only halfway, creating a new bug: [someone reported](https://issues.chromium.org/issues/595260603) that ag-grid menus disappeared completely in 159. Chrome 160 ended up [reverting](https://chromium-review.googlesource.com/c/chromium/src/+/8992031) it, leaving 159 as an oddball that matches no one.
+
+## Problem Description
+
+It triggers when three conditions hold at the same time:
+
+1. An **inline element** (`<span>`, `<a>`, or a custom element without an explicit `display`) has `position: relative`, making it the containing block for nested `position: absolute` elements.
+2. That inline element wraps a **block element**, with no trailing text after the block.
+3. A nested absolute element uses **percentage** positioning or sizing, such as `left: 50%` or `max-height: 100%`.
+
+Component framework host elements look like this all the time: a custom element wrapping a block, no text before or after it, plus `position: relative`.
+
+Minimal reproduction:
+
+```html
+<style>
+  .viewer { width: 600px; height: 300px; background: #ddd; }
+  .wrapper { position: relative; } /* span defaults to display: inline */
+  .canvas { display: block; height: 300px; }
+  .toast {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+    background: #333; color: #fff; padding: 4px 8px;
+  }
+</style>
+<div class="viewer">
+  <span class="wrapper">
+    <div class="canvas"></div>
+    <div class="toast">應該在上方置中</div>
+  </span>
+</div>
+```
+
+In Chrome 158, `.toast` is centered at the top; in Chrome 159, it shifts to the left edge with its left half clipped off-screen.
+
+![Chrome 158 (InlineContainingBlockSkipOpaque flag OFF): toast centered at the top](/images/posts/chrome-159-containing-block-158.png)
+
+*Chrome 158 (`InlineContainingBlockSkipOpaque` off): `.wrapper`'s containing block has the same width as `.canvas`, so `.toast` centers normally at the top.*
+
+![Chrome 159 (InlineContainingBlockSkipOpaque flag ON): toast shifted to the left edge and clipped](/images/posts/chrome-159-containing-block-159.png)
+
+*Chrome 159 (`InlineContainingBlockSkipOpaque` on): the containing block collapses to 0×0, pushing `.toast` to the left (`left: 50%` resolves to 0, then shifts left by half its width) and wrapping each character vertically due to 0 available width.*
+
+## Root Cause Analysis
+
+When an inline element wraps a block, it gets split into three fragments: one before the block, the line with the block, and one after the block. The first and last fragments are empty.
+
+CSS 2.1 defines the containing block using the bounding box of the first and last fragments. However, when an inline element is split across multiple lines, the spec explicitly leaves it undefined:
+
+> In CSS 2.1, if the inline element is split across multiple lines, the containing block is undefined.
+>
+> — [CSS 2.1 §10.1 Definition of "containing block"](https://www.w3.org/TR/CSS21/visudet.html#containing-block-details)
+
+So each browser implements it differently:
+
+- **Firefox & Safari**: Empty line fragments are included. The first fragment sits above the block and the last below it, both at `x = 0`, producing a 0-width bounding box with the same height as the block.
+- **Chrome 158**: Blink skips empty line fragments, dropping both the leading and trailing ones and keeping only the block's line. That yields the same bounding box as the block—matching Firefox and Safari in height, though not in width.
+- **Chrome 159**: Added `InlineContainingBlockSkipOpaque`, which skips the block's line as well, leaving nothing—0×0. Width now matches Firefox and Safari, while height no longer does.
+
+As a result, 159's width aligned with Firefox and Safari, breaking `left: 50%` on the toast; meanwhile its height diverged, causing `max-height: 100%` ag-grid menus to vanish completely.
+
+## Solutions
+
+### 1. Use `block`, `flex`, or `grid` as the containing block
+
+Switch it to `block` (`flex` or `grid` works too) and give it explicit dimensions:
+
+```css
+.wrapper { position: relative; display: block; width: 100%; height: 100%; }
+```
+
+A block's containing block is simply its own padding box, which every browser and version computes identically.
+
+Since a block's height defaults to its content, if the children can't establish height (for example, all children are `position: absolute`), percentage `max-height` will still miscalculate—so make sure to set explicit dimensions.
+
+### 2. Move `position: relative` up to the outer block
+
+If the inline element never needed to be the containing block in the first place, move `position: relative` to the outer block—`.viewer` in the example above.
+
+## Lesson Learned
+
+To wrap up, an (agent-friendly) guideline:
+
+1. **Avoid using inline elements as containing blocks—prefer `block`, `flex`, or `grid`.** Chrome, Firefox, and Safari differ here, and Chrome itself has changed behavior back and forth.
+2. **Test across different browsers early to catch this sooner.** This CSS was already broken in Firefox and Safari; cross-browser testing would have caught it long before Chrome 159.
