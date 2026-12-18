@@ -45,7 +45,11 @@ Chrome 158 打開，`.toast` 在上方置中；Chrome 159 打開，它跑到左�
 
 ![Chrome 158（關閉 InlineContainingBlockSkipOpaque flag）：toast 在上方置中](/images/posts/chrome-159-containing-block-158.png)
 
+*Chrome 158（關閉 `InlineContainingBlockSkipOpaque`）：`.wrapper` 的 containing block 寬度與 `.canvas` 相同，`.toast` 正常置中於上方。*
+
 ![Chrome 159（啟用 InlineContainingBlockSkipOpaque flag）：toast 跑到左邊且超出畫面](/images/posts/chrome-159-containing-block-159.png)
+
+*Chrome 159（啟用 `InlineContainingBlockSkipOpaque`）：containing block 變成 0×0，`.toast` 被推到左邊（`left: 50%` 等於 0 再向左偏移一半），且因可用寬度為 0 而垂直折行。*
 
 ## 原因分析
 
