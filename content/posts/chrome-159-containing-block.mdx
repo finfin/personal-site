@@ -93,5 +93,3 @@ inline 元素本來就不需要當定位基準時適用，例子裡就是移到 
 
 1. **避免讓 inline 元素當 containing block，盡量用 block、flex 或 grid。** 這裡 Chrome 跟 Firefox、Safari 的規格實作不一樣，Chrome 自己也一改再改。
 2. **應該要針對不同瀏覽器都測過，就可以提早發現。** 這段 CSS 在 Firefox 和 Safari 上早就跑位，有測過就不用等 Chrome 159 才知道。
-
-測試環境：Chrome 159.0.8154.110（158 用 159 關掉 flag 模擬）、Firefox 162、WebKit 27.2。
