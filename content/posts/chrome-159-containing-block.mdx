@@ -1,0 +1,95 @@
+---
+title: 'Chrome 159 ：一樣又不一樣的 InlineContainingBlockSkipOpaque 行為'
+date: '2026-12-18'
+slug: 'chrome-159-containing-block'
+summary: 'Chrome 159 修改 inline 元素 containing block 的計算方式，讓寬度對齊 Firefox 與 Safari，高度卻變成 0，導致原本置中或百分比尺寸的 absolute 元素跑位。這篇整理觸發條件、各瀏覽器差異與解法。'
+type: Post
+language: zh-TW
+---
+
+上週 Chrome 自動更新到 159，就把手上一個 vibe 的小專案搞炸了：畫面上原本置中的 message，突然跑到左上角。
+
+追下去發現，Blink 這次的改動其實讓算法更接近 Firefox、Safari，但只做了一半，反而弄出新問題：[有人回報](https://issues.chromium.org/issues/595260603) ag-grid 的選單在 159 整個看不見。結果 Chrome 160 又 [revert](https://chromium-review.googlesource.com/c/chromium/src/+/8992031) 回去，留下一個跟誰都不一樣的 159。
+
+## 問題描述
+
+三個條件同時成立就會中：
+
+1. 一個 **inline 元素**（`<span>`、`<a>`，或沒設定 `display` 的 custom element）設了 `position: relative`，成為底下 absolute 元素的定位基準（containing block）。
+2. 這個 inline 元素裡面包著 **block 元素**，而且 block 後面沒有其他文字。
+3. 底下的 absolute 元素用**百分比**定位或限制尺寸，例如 `left: 50%`、`max-height: 100%`。
+
+元件框架的宿主元素常常就是這樣：一個 custom element 包一個 block，前後沒有字，再加上 `position: relative`。
+
+最小重現：
+
+```html
+<style>
+  .viewer { width: 600px; height: 300px; background: #ddd; }
+  .wrapper { position: relative; } /* span 預設是 display: inline */
+  .canvas { display: block; height: 300px; }
+  .toast {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+    background: #333; color: #fff; padding: 4px 8px;
+  }
+</style>
+<div class="viewer">
+  <span class="wrapper">
+    <div class="canvas"></div>
+    <div class="toast">應該在上方置中</div>
+  </span>
+</div>
+```
+
+Chrome 158 打開，`.toast` 在上方置中；Chrome 159 打開，它跑到左邊，左半截超出畫面。
+
+![Chrome 158（關閉 InlineContainingBlockSkipOpaque flag）：toast 在上方置中](/images/posts/chrome-159-containing-block-158.png)
+
+*Chrome 158（關閉 `InlineContainingBlockSkipOpaque`）：`.wrapper` 的 containing block 寬度與 `.canvas` 相同，`.toast` 正常置中於上方。*
+
+![Chrome 159（啟用 InlineContainingBlockSkipOpaque flag）：toast 跑到左邊且超出畫面](/images/posts/chrome-159-containing-block-159.png)
+
+*Chrome 159（啟用 `InlineContainingBlockSkipOpaque`）：containing block 變成 0×0，`.toast` 被推到左邊（`left: 50%` 等於 0 再向左偏移一半），且因可用寬度為 0 而垂直折行。*
+
+## 原因分析
+
+inline 元素裡包 block 時，會被拆成三段：block 前一段、block 那一行、block 後一段。前後兩段是空的。
+
+CSS 2.1 規定，範圍是第一段和最後一段的外框（bounding box）。但 inline 被拆成多行時，規範又寫明沒有定義：
+
+> In CSS 2.1, if the inline element is split across multiple lines, the containing block is undefined.
+>
+> — [CSS 2.1 §10.1 Definition of "containing block"](https://www.w3.org/TR/CSS21/visudet.html#containing-block-details)
+
+所以各家做法不同：
+
+- **Firefox、Safari**：空行上的片段也算。第一段在 block 上方、最後一段在 block 下方，x 都是 0，框起來是 0 寬、跟 block 一樣高。
+- **Chrome 158**：Blink 不算空行上的片段，前後兩段都被丟掉，只剩 block 那一段，範圍跟 block 一樣大。高度跟 Firefox、Safari 一致，寬度不一致。
+- **Chrome 159**：加了 `InlineContainingBlockSkipOpaque`，連 block 那一段也跳過，什麼都不剩，變成 0×0。寬度一致了，高度卻不一致。
+
+因此，159 的寬度對齊了 Firefox、Safari，用 `left: 50%` 的 toast 就跑位了；高度卻沒對齊，用 `max-height: 100%` 的 ag-grid 選單就整個看不見。
+
+## 解決方法
+
+### 1. 用 block、flex 或 grid 當定位基準
+
+改成 block（`flex`、`grid` 也可以），並給它尺寸：
+
+```css
+.wrapper { position: relative; display: block; width: 100%; height: 100%; }
+```
+
+block 的 containing block 就是它自己的 padding box，每個瀏覽器、每個版本算出來都一樣。
+
+block 的高度由內容撐開，裡面撐不出高度時（例如子元素全是 absolute），百分比的 `max-height` 一樣會算錯，所以尺寸要補。
+
+### 2. 把 `position: relative` 移到外層的 block
+
+inline 元素本來就不需要當定位基準時適用，例子裡就是移到 `.viewer`。
+
+## Lesson learned
+
+講了這麼多，最後的 (agent friendly) guideline：
+
+1. **避免讓 inline 元素當 containing block，盡量用 block、flex 或 grid。** 這裡 Chrome 跟 Firefox、Safari 的規格實作不一樣，Chrome 自己也一改再改。
+2. **應該要針對不同瀏覽器都測過，就可以提早發現。** 這段 CSS 在 Firefox 和 Safari 上早就跑位，有測過就不用等 Chrome 159 才知道。
