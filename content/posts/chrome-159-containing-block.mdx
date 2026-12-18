@@ -43,6 +43,10 @@ language: zh-TW
 
 Chrome 158 打開，`.toast` 在上方置中；Chrome 159 打開，它跑到左邊，左半截超出畫面。
 
+![Chrome 158（關閉 InlineContainingBlockSkipOpaque flag）：toast 在上方置中](/images/posts/chrome-159-containing-block-158.png)
+
+![Chrome 159（啟用 InlineContainingBlockSkipOpaque flag）：toast 跑到左邊且超出畫面](/images/posts/chrome-159-containing-block-159.png)
+
 ## 原因分析
 
 inline 元素裡包 block 時，會被拆成三段：block 前一段、block 那一行、block 後一段。前後兩段是空的。
