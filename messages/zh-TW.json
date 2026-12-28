@@ -27,7 +27,7 @@
     "home": "首頁",
     "about": "關於",
     "posts": "文章",
-    "learning": "學習",
+    "learning": "探索學習",
     "playground": "實驗室"
   },
   "crossword": {
@@ -57,7 +57,8 @@
   },
   "learning": {
     "crossword": "填字遊戲",
-    "fallingWords": "字字下墜"
+    "fallingWords": "字字下墜",
+    "alishanRailway": "阿里山小火車歷史沿革"
   },
   "playground": {
     "emojiarchitect": "表情符號建築師",

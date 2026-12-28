@@ -33,7 +33,7 @@
   "navbar": {
     "about": "About",
     "home": "Home",
-    "learning": "Learning",
+    "learning": "Explore & Learn",
     "playground": "Playground",
     "posts": "Posts"
   },
@@ -117,6 +117,7 @@
     "levelUp": "Level Up!"
   },
   "learning": {
+    "alishanRailway": "Alishan Forest Railway History",
     "crossword": "Crossword",
     "fallingWords": "Falling Words"
   },

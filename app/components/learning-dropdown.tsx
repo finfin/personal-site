@@ -16,10 +16,17 @@ const learningItems = [
   {
     path: '/learning/crossword',
     name: 'crossword',
+    isStatic: false,
   },
   {
     path: '/learning/falling-words',
     name: 'fallingWords',
+    isStatic: false,
+  },
+  {
+    path: '/learning/alishan-railway.html',
+    name: 'alishanRailway',
+    isStatic: true,
   },
 ]
 
@@ -58,20 +65,24 @@ export function LearningDropdown() {
           onMouseLeave={handleMouseLeave}
           sideOffset={2}
         >
-          {learningItems.map(({ path, name }) => {
+          {learningItems.map(({ path, name, isStatic }) => {
             const isActive = pathname.includes(path)
+            const itemClassName = `cursor-pointer transition-colors duration-150 block px-2 py-1.5 rounded-sm ${
+              isActive
+                ? 'bg-gray-200 dark:bg-gray-600 text-gray-900 dark:text-gray-100 font-medium'
+                : 'hover:bg-gray-100 dark:hover:bg-gray-700'
+            }`
             return (
               <DropdownMenuItem asChild key={path}>
-                <Link
-                  className={`cursor-pointer transition-colors duration-150 block px-2 py-1.5 rounded-sm ${
-                    isActive
-                      ? 'bg-gray-200 dark:bg-gray-600 text-gray-900 dark:text-gray-100 font-medium'
-                      : 'hover:bg-gray-100 dark:hover:bg-gray-700'
-                  }`}
-                  href={path}
-                >
-                  {tLearning(name)}
-                </Link>
+                {isStatic ? (
+                  <a className={itemClassName} href={path}>
+                    {tLearning(name)}
+                  </a>
+                ) : (
+                  <Link className={itemClassName} href={path}>
+                    {tLearning(name)}
+                  </Link>
+                )}
               </DropdownMenuItem>
             )
           })}
